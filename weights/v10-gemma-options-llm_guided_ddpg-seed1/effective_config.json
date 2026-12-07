@@ -1,0 +1,329 @@
+{
+  "a1": {
+    "host": "127.0.0.1",
+    "port": 8088,
+    "transport": "http"
+  },
+  "control": {
+    "actuator_socket": "/tmp/llm_hric/rc_slice_ctrl.sock",
+    "actuator_timeout_s": 5,
+    "apply_mode": "gemma_then_fused",
+    "max_prb": 90,
+    "measure_timing": true,
+    "min_prb": 10,
+    "observation_timing_log": "/tmp/llm_hric/e2e_rfsim/logs/ddpg_observation_timing.log",
+    "policy_file": "/tmp/llm_hric/current_prb_policy.json",
+    "policy_id": "slice-prb-guidance",
+    "rc_xapp": "/home/ics1/openairinterface5g/openair2/E2AP/flexric/build/examples/xApp/c/rc_slice_ctrl/xapp_rc_slice_ctrl",
+    "stage_timing_log": "/tmp/llm_hric/e2e_rfsim/logs/ddpg_stage_events.log"
+  },
+  "db_path": "/tmp/llm_hric/llm_hric.sqlite3",
+  "ddpg": {
+    "action_bins": 10,
+    "action_dim": 1,
+    "actor_lr": 0.0001,
+    "actor_saturation_logit_limit": 2.944,
+    "actor_saturation_penalty_weight": 0.01,
+    "actor_update_interval": 2,
+    "async_training": {
+      "checkpoint_every_updates": 250,
+      "controller_torch_num_threads": 1,
+      "enabled": true,
+      "force_promotion_after_rejections": 6,
+      "ingest_batch_size": 2048,
+      "initial_snapshot_timeout_s": 120,
+      "learner_poll_ms": 100,
+      "max_catchup_updates": 32,
+      "max_promotion_action_shift": 0.2,
+      "max_promotion_q_drop": 0.02,
+      "max_promotion_saturation": 0.4,
+      "min_replay_transitions": 1000,
+      "promotion_holdout_size": 1024,
+      "publish_every_actor_updates": 50,
+      "publish_min_interval_s": 5,
+      "require_initial_snapshot": true,
+      "snapshot_dir": "/home/ics1/llm_hric_results/five-ue-traffic-v10-gemma-options/balanced/five-ue-traffic-v10-gemma-options-balanced-llm_guided_ddpg-seed1-1793619938421/actor_snapshots",
+      "snapshot_poll_ms": 500,
+      "torch_num_threads": 2
+    },
+    "batch_size": 128,
+    "bc_decay_actor_steps": 1000,
+    "bc_full_weight_actor_steps": 500,
+    "cell_prbs": 106,
+    "checkpoint": "/tmp/llm_hric/ddpg_prb_v4.pt",
+    "checkpoint_interval_transitions": 250,
+    "critic_learning_starts": 128,
+    "critic_lr": 0.0005,
+    "exploration_noise_decay_steps": 14400,
+    "exploration_noise_end": 0.02,
+    "exploration_noise_start": 0.2,
+    "gamma": 0.95,
+    "gradient_clip_norm": 1.0,
+    "guided_weight_ramp_transitions": 20000,
+    "guided_weight_schedule": "progress",
+    "guided_weight_sla_fallback": false,
+    "guided_weight_update_interval": 10,
+    "guided_weight_warmup_transitions": 5000,
+    "hidden_width": 128,
+    "learning_starts": 512,
+    "max_action": 1.0,
+    "max_ddpg_weight": 0.9,
+    "max_provenance_window_ms": 60000,
+    "max_state_age_ms": 1000,
+    "min_bc_weight": 0.1,
+    "min_effect_coverage": 0.8,
+    "model_version": 4,
+    "normalization_freeze_transitions": 1000,
+    "replay_size": 100000,
+    "reward_scaling": {
+      "clip": 10.0,
+      "epsilon": 1e-08,
+      "gamma": 0.95
+    },
+    "sla_fallback_windows": 5,
+    "sla_window": 30,
+    "state_feature_version": 3,
+    "state_normalization": {
+      "clip": 5.0,
+      "epsilon": 1e-08,
+      "min_std": 0.05
+    },
+    "target_policy_noise": 0.1,
+    "target_policy_noise_clip": 0.25,
+    "tau": 0.005,
+    "transition_observation_ms": 100
+  },
+  "experiment": {
+    "capacity_mbps": 127.27999999999999
+  },
+  "llm": {
+    "allow_fallback": false,
+    "api_key_env": "OPENAI_API_KEY",
+    "backend": "gemma",
+    "base_url": "http://127.0.0.1:8000/v1",
+    "device_map": {
+      "": 0
+    },
+    "guidance_bound_tolerance_prb": 10,
+    "intent_poll_ms": 200,
+    "local_files_only": true,
+    "max_new_tokens": 256,
+    "max_time_s": 30,
+    "model": "google/gemma-4-E2B-it",
+    "model_class": "AutoModelForCausalLM",
+    "option_confirm_rounds": 2,
+    "priority_min_gap_prb": 0,
+    "processor_model": "google/gemma-4-E2B-it",
+    "prompt_version": "options",
+    "provider": "transformers",
+    "quantization": "4bit",
+    "require_real_model": true,
+    "state_window_count": 3,
+    "state_window_ms": 10000,
+    "temperature": 0.0,
+    "timeout_s": 10,
+    "torch_dtype": "float16",
+    "trust_remote_code": false
+  },
+  "monitor": {
+    "auto_rnti_from_gnb_log": true,
+    "gnb_log": "/tmp/llm_hric/e2e_rfsim/logs/gnb.log",
+    "nrue_log_dir": "/tmp/llm_hric/e2e_rfsim/logs",
+    "rnti_slice_map": [
+      {
+        "plmn": "20899",
+        "rnti": "0xfc8c",
+        "sd": "0xffffff",
+        "sst": 1,
+        "ue_id": "ue1"
+      },
+      {
+        "plmn": "20899",
+        "rnti": "0x500c",
+        "sd": "0xffffff",
+        "sst": 1,
+        "ue_id": "ue2"
+      },
+      {
+        "plmn": "20899",
+        "rnti": "0x08d8",
+        "sd": "0xffffff",
+        "sst": 1,
+        "ue_id": "ue3"
+      },
+      {
+        "plmn": "20899",
+        "rnti": "0x96cc",
+        "sd": "0x123456",
+        "sst": 1,
+        "ue_id": "ue4"
+      },
+      {
+        "plmn": "20899",
+        "rnti": "0xb819",
+        "sd": "0x123456",
+        "sst": 1,
+        "ue_id": "ue5"
+      }
+    ],
+    "source": "flexric_sm",
+    "subscription_interval_ms": 10,
+    "summary_period_ms": 50,
+    "tun_interfaces": [
+      {
+        "ifname": "oaitun_ue1",
+        "netns": "ue1",
+        "slice_key": "1:ffffff",
+        "ue_id": "ue1"
+      },
+      {
+        "ifname": "oaitun_ue1",
+        "netns": "ue2",
+        "slice_key": "1:ffffff",
+        "ue_id": "ue2"
+      },
+      {
+        "ifname": "oaitun_ue1",
+        "netns": "ue3",
+        "slice_key": "1:ffffff",
+        "ue_id": "ue3"
+      },
+      {
+        "ifname": "oaitun_ue1",
+        "netns": "ue4",
+        "slice_key": "1:123456",
+        "ue_id": "ue4"
+      },
+      {
+        "ifname": "oaitun_ue1",
+        "netns": "ue5",
+        "slice_key": "1:123456",
+        "ue_id": "ue5"
+      }
+    ]
+  },
+  "period_ms": {
+    "ddpg": 100,
+    "llm": 10000
+  },
+  "retention": {
+    "batch_pause_ms": 20,
+    "batch_rows": 2000,
+    "enabled": true,
+    "interval_s": 600,
+    "keep_hours": 24
+  },
+  "reward": {
+    "action_churn": 0.1,
+    "bler": 0.2,
+    "priority_shortfall": 1.0,
+    "priority_throughput": 0.5,
+    "sla_deficit": 2.0,
+    "sla_violation": 1.0,
+    "total_throughput": 1.0
+  },
+  "rfsim_channel": {
+    "calibration_sample_s": 10,
+    "delay_spread_s": 3e-08,
+    "enabled": false,
+    "event_period_s": 5,
+    "forgetfact": 0.9,
+    "model": "TDL_A",
+    "model_name": "rfsimu_channel_enB0",
+    "netns_python": "/home/ics1/anaconda3/bin/python",
+    "noise_candidates_db": [
+      -35,
+      -30,
+      -25,
+      -20,
+      -15
+    ],
+    "telnet_port": 9090
+  },
+  "slice_catalog": [
+    {
+      "plmn": "20899",
+      "sd": "0xffffff",
+      "sst": 1
+    },
+    {
+      "plmn": "20899",
+      "sd": "0x123456",
+      "sst": 1
+    }
+  ],
+  "traffic": {
+    "dynamic_shaper_dev": "eth0",
+    "dynamic_shaper_max_rate_coverage": 1.25,
+    "dynamic_shaper_min_rate_coverage": 0.8,
+    "dynamic_shaper_queue_packets": 100,
+    "dynamic_shaper_root_rate": "1000mbit",
+    "ext_dn_container": "rfsim5g-oai-ext-dn",
+    "ext_dn_ip": "192.168.72.135",
+    "ping_attempts": 5,
+    "route_dev": "eth0",
+    "route_gateway": "192.168.72.134"
+  },
+  "ue_catalog": [
+    {
+      "dnn": "oai",
+      "imsi": "208990100001100",
+      "index": 1,
+      "iperf_port": 5201,
+      "netns": "ue1",
+      "pdu_ip": "12.1.1.2",
+      "pdu_subnet": "12.1.1.0/24",
+      "sd": "0xffffff",
+      "sst": 1,
+      "ue_id": "ue1"
+    },
+    {
+      "dnn": "oai",
+      "imsi": "208990100001101",
+      "index": 2,
+      "iperf_port": 5202,
+      "netns": "ue2",
+      "pdu_ip": "12.1.1.3",
+      "pdu_subnet": "12.1.1.0/24",
+      "sd": "0xffffff",
+      "sst": 1,
+      "ue_id": "ue2"
+    },
+    {
+      "dnn": "oai",
+      "imsi": "208990100001102",
+      "index": 3,
+      "iperf_port": 5203,
+      "netns": "ue3",
+      "pdu_ip": "12.1.1.4",
+      "pdu_subnet": "12.1.1.0/24",
+      "sd": "0xffffff",
+      "sst": 1,
+      "ue_id": "ue3"
+    },
+    {
+      "dnn": "openairinterface",
+      "imsi": "208990100001103",
+      "index": 4,
+      "iperf_port": 5204,
+      "netns": "ue4",
+      "pdu_ip": "12.1.2.2",
+      "pdu_subnet": "12.1.2.0/24",
+      "sd": "0x123456",
+      "sst": 1,
+      "ue_id": "ue4"
+    },
+    {
+      "dnn": "openairinterface",
+      "imsi": "208990100001104",
+      "index": 5,
+      "iperf_port": 5205,
+      "netns": "ue5",
+      "pdu_ip": "12.1.2.3",
+      "pdu_subnet": "12.1.2.0/24",
+      "sd": "0x123456",
+      "sst": 1,
+      "ue_id": "ue5"
+    }
+  ]
+}

@@ -1,0 +1,187 @@
+#!/usr/bin/env bash
+# LLM-hRIC command inside the container. See `llm-hric help`.
+set -euo pipefail
+
+PYDIR=/oai/openair2/E2AP/flexric/examples/xApp/python3
+LLM_DIR=$PYDIR/llm_hric
+LAUNCHER=$LLM_DIR/run_e2e_rfsim.sh
+SPEC=${LLM_HRIC_SPEC:-$LLM_DIR/experiments/five_ue_traffic_scenarios_v10_gemma_options.json}
+WEIGHTS=${LLM_HRIC_WEIGHTS:-/opt/llm-hric/weights/v10-gemma-options-llm_guided_ddpg-seed1}
+RESULTS=${RESULTS_DIR:-/results}
+RUN_DIR=/tmp/llm_hric/e2e_rfsim
+PY=/opt/venv/bin/python
+export PYTHONPATH=/oai/openair2/E2AP/flexric/build/examples/xApp/python3:$PYDIR
+cd "$LLM_DIR"
+
+usage() {
+  cat <<EOF
+llm-hric <command> [options]
+
+  model                     download the Gemma rApp model (first run; needs HF_TOKEN)
+  check                     check GPU, Gemma model, weights and 5GC containers
+  demo   [--checkpoint P] [--arm A] [--duration-s S] [--no-traffic]
+                            live closed loop with the trained weights (deploy mode, no learning):
+                            5GC restart, RIC, gNB, 5 UEs, rApp, TD3 controller, balanced traffic,
+                            Intent 1 of the training protocol
+  intent {1|2|"text"}       switch the active intent (1/2 = the two calibrated training intents)
+  eval   [--checkpoint P] [--seed N] [--shipped-calibration]
+                            reproducible test of a frozen checkpoint with the training protocol
+                            (stack restart, calibration, 180 s per intent; ~15 min); prints the summary
+                            --shipped-calibration: use the training machine's calibration (floors
+                            20/25 Mbps) instead of this machine's, to compare with the paper
+  train  [--seed N] [--arm A] [--scenario S]
+                            train a new model with the v10 protocol (~80 min for one run)
+  summary [RUN_DIR]         summary of a finished eval/train run (default: newest run)
+  status | logs | stop      stack status / recent logs / stop everything
+
+Defaults: weights $WEIGHTS
+          arm llm_guided_ddpg, scenario balanced, seed 1, results under $RESULTS
+Arms: llm_guided_ddpg (LLM-guided TD3), ddpg_only (TD3 only), llm_only (LLM only)
+EOF
+}
+
+die() { echo "llm-hric: $*" >&2; exit 1; }
+
+require_gpu() {
+  [[ "${LLM_BACKEND:-gemma}" == "gemma" ]] || return 0
+  nvidia-smi --query-gpu=name --format=csv,noheader >/dev/null 2>&1 \
+    || die "no NVIDIA GPU visible in the container (install the NVIDIA Container Toolkit on the host)"
+}
+
+require_model() {
+  [[ "${LLM_BACKEND:-gemma}" == "gemma" ]] || return 0
+  $PY /opt/llm-hric/download_gemma.py --check || $PY /opt/llm-hric/download_gemma.py \
+    || die "Gemma model is missing; set HF_TOKEN in .env and run: ./llm-hric.sh model"
+}
+
+require_core() {
+  local c
+  for c in rfsim5g-mysql rfsim5g-oai-amf rfsim5g-oai-smf rfsim5g-oai-upf rfsim5g-oai-ext-dn; do
+    docker inspect "$c" >/dev/null 2>&1 || die "5GC container $c is missing; run ./llm-hric.sh up on the host"
+  done
+}
+
+stop_traffic() {
+  local pid_file=$RUN_DIR/pids/traffic.pid
+  if [[ -f "$pid_file" ]] && kill -0 "$(cat "$pid_file")" 2>/dev/null; then
+    kill -TERM "$(cat "$pid_file")" 2>/dev/null || true
+    sleep 3
+  fi
+  rm -f "$pid_file"
+}
+
+cmd_check() {
+  local ok=1
+  if nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader 2>/dev/null; then :; else echo "GPU: not visible"; ok=0; fi
+  $PY -c "import torch; print('torch', torch.__version__, 'cuda available:', torch.cuda.is_available())"
+  if $PY /opt/llm-hric/download_gemma.py --check; then echo "Gemma: present"; else echo "Gemma: missing (./llm-hric.sh model)"; ok=0; fi
+  echo "weights: $WEIGHTS"; cat "$WEIGHTS/WEIGHT_INFO.json" 2>/dev/null | grep -E '"(source_run_id|train_steps|max_ddpg_weight|sha256)"' || ok=0
+  docker ps -a --filter name=rfsim5g- --format '{{.Names}}: {{.Status}}' || ok=0
+  [[ -c /dev/net/tun ]] && echo "/dev/net/tun: present" || { echo "/dev/net/tun: missing"; ok=0; }
+  echo "gNB config: $GNB_CONF ($(grep -m1 -o 'GNB_IPV4_ADDRESS_FOR_NG_AMF *= *"[0-9.]*"' "$GNB_CONF"))"
+  (( ok )) && echo "check: OK" || { echo "check: problems found"; return 1; }
+}
+
+cmd_demo() {
+  local checkpoint="$WEIGHTS/ddpg.pt" arm=llm_guided_ddpg duration=3600 traffic=1
+  while (( $# )); do
+    case "$1" in
+      --checkpoint) checkpoint="$2"; shift 2 ;;
+      --arm) arm="$2"; shift 2 ;;
+      --duration-s) duration="$2"; shift 2 ;;
+      --no-traffic) traffic=0; shift ;;
+      *) die "unknown demo option $1" ;;
+    esac
+  done
+  [[ -f "$checkpoint" ]] || die "checkpoint not found: $checkpoint"
+  require_core; require_gpu; require_model
+  # deploy on a copy: the controller never writes to the shipped or trained weights
+  local work=/tmp/llm_hric/demo
+  mkdir -p "$work"
+  cp "$checkpoint" "$work/ddpg.pt"
+  local src_dir; src_dir="$(dirname "$checkpoint")"
+  if [[ -f "$src_dir/effective_config.json" ]]; then cp "$src_dir/effective_config.json" "$work/"; else rm -f "$work/effective_config.json"; fi
+  stop_traffic
+  "$LAUNCHER" cleanup || true
+  UE_MODE=multi UE_COUNT=5 START_LLM_HRIC=1 START_GRAFANA=0 \
+  DDPG_MODE=deploy DDPG_ARM="$arm" DDPG_APPLY=1 DDPG_CONTINUE_TRAINING=0 DDPG_CHECKPOINT="$work/ddpg.pt" \
+  LLM_INTENT="$($PY /opt/llm-hric/hric_tools.py intent-text 1)" \
+    "$LAUNCHER" start
+  sleep 2
+  $PY /opt/llm-hric/hric_tools.py set-intent 1
+  if (( traffic )); then
+    $PY /opt/llm-hric/hric_tools.py scenario-json balanced "$work/balanced.json"
+    local out=/tmp/llm_hric/traffic/demo-$(date +%Y%m%d-%H%M%S)
+    mkdir -p "$out"
+    nohup $PY -u -m llm_hric.experiments.traffic_controller \
+      --duration-s "$duration" --offered-mbps "$($PY /opt/llm-hric/hric_tools.py offered-mbps)" \
+      --scenario-json "$work/balanced.json" --result-dir "$out" --run-id demo \
+      > "$RUN_DIR/logs/traffic.log" 2>&1 < /dev/null &
+    echo $! > "$RUN_DIR/pids/traffic.pid"
+    echo "traffic: balanced scenario for ${duration}s (log $RUN_DIR/logs/traffic.log)"
+  fi
+  echo
+  echo "demo running. Switch intent: ./llm-hric.sh intent 2   Stop: ./llm-hric.sh stop"
+  echo "controller log: ./llm-hric.sh logs   Grafana (if started with --monitor): http://<host>:3000"
+}
+
+run_experiment() {
+  local mode="$1"; shift
+  local checkpoint="$WEIGHTS/ddpg.pt" seed=1 arm=llm_guided_ddpg scenario=balanced shipped_cal=0
+  while (( $# )); do
+    case "$1" in
+      --checkpoint) checkpoint="$2"; shift 2 ;;
+      --seed) seed="$2"; shift 2 ;;
+      --arm) arm="$2"; shift 2 ;;
+      --scenario) scenario="$2"; shift 2 ;;
+      --shipped-calibration) shipped_cal=1; shift ;;
+      *) die "unknown $mode option $1" ;;
+    esac
+  done
+  require_core; require_gpu; require_model
+  stop_traffic
+  local root="$RESULTS/$mode"
+  if (( shipped_cal )); then
+    # Reuse the calibration of the run that produced the checkpoint (capacity, floors, bounds), as
+    # the runner does for all arms of one (scenario, seed); this machine still runs the calibration
+    # phase, but the intents and SLA floors are those the weights were trained and evaluated with.
+    [[ "$mode" == eval ]] || die "--shipped-calibration is only for eval"
+    local profile; profile="$(dirname "$checkpoint")/calibration-profile.json"
+    [[ -f "$profile" ]] || profile="$(ls "$(dirname "$(dirname "$checkpoint")")"/seed-*-calibration-profile.json 2>/dev/null | head -1)"
+    [[ -f "$profile" ]] || die "no calibration profile next to $checkpoint"
+    root="$RESULTS/eval-shipped-calibration"
+    mkdir -p "$root/$scenario"
+    cp "$profile" "$root/$scenario/seed-$seed-calibration-profile.json"
+    echo "using calibration profile $profile"
+  fi
+  mkdir -p "$root"
+  local args=(--spec "$SPEC" --results "$root" --manage-stack --seed "$seed" --scenario "$scenario" --arm "$arm" --fail-fast)
+  if [[ "$mode" == eval ]]; then
+    [[ -f "$checkpoint" ]] || die "checkpoint not found: $checkpoint"
+    args+=(--eval-checkpoint "$checkpoint")
+  fi
+  [[ "${LLM_BACKEND:-gemma}" == "gemma" ]] || args+=(--allow-no-gpu)
+  local rc=0
+  $PY -u -m llm_hric.experiments.experiment_runner "${args[@]}" || rc=$?
+  echo
+  local run; run="$($PY /opt/llm-hric/hric_tools.py latest-run "$root")" && $PY /opt/llm-hric/hric_tools.py summarize "$run"
+  "$LAUNCHER" stop >/dev/null 2>&1 || true
+  return $rc
+}
+
+case "${1:-help}" in
+  model) shift; $PY /opt/llm-hric/download_gemma.py ;;
+  check) cmd_check ;;
+  demo) shift; cmd_demo "$@" ;;
+  intent) shift; [[ $# -ge 1 ]] || die "usage: llm-hric intent {1|2|\"text\"}"; $PY /opt/llm-hric/hric_tools.py set-intent "$*" ;;
+  eval) shift; run_experiment eval "$@" ;;
+  train) shift; run_experiment train "$@" ;;
+  summary) shift
+    if [[ $# -ge 1 ]]; then run="$1"; else run="$($PY /opt/llm-hric/hric_tools.py latest-run "$RESULTS")"; fi
+    $PY /opt/llm-hric/hric_tools.py summarize "$run" ;;
+  status) "$LAUNCHER" status ;;
+  logs) "$LAUNCHER" logs; [[ -f $RUN_DIR/logs/traffic.log ]] && { echo "===== traffic.log ====="; tail -n 20 $RUN_DIR/logs/traffic.log; } || true ;;
+  stop) stop_traffic; "$LAUNCHER" stop ;;
+  help|-h|--help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac

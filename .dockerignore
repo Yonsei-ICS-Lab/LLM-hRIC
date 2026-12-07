@@ -1,0 +1,5 @@
+# only the Dockerfile inputs are sent to the build: oai/, weights/, container/
+*
+!oai/
+!weights/
+!container/

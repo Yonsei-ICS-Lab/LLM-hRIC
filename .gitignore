@@ -1,0 +1,6 @@
+results/
+dist/
+test-results*/
+.env
+__pycache__/
+*.pyc

@@ -1,0 +1,2 @@
+# added by maintainer/prepare_context.sh: FlexRIC ignores *.py, the LLM-hRIC code is Python
+!*.py

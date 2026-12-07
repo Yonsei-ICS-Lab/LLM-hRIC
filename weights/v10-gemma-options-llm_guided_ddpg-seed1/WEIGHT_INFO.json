@@ -1,0 +1,18 @@
+{
+  "name": "v10-gemma-options-llm_guided_ddpg-seed1",
+  "source_run_id": "five-ue-traffic-v10-gemma-options-balanced-llm_guided_ddpg-seed1-1793619938421",
+  "spec": "five-ue-traffic-v10-gemma-options",
+  "arm": "llm_guided_ddpg",
+  "scenario": "balanced",
+  "seed": 1,
+  "status": "complete",
+  "train_steps": 42702,
+  "actor_update_steps": 21351,
+  "valid_transitions": 42705,
+  "actor_version": 417,
+  "model_version": 4,
+  "state_feature_version": 3,
+  "max_ddpg_weight": 0.9,
+  "replay_transitions_removed": 42705,
+  "sha256": "2b28ad576de0354e7b2f677883b7320bc0b9c8fee9246dcf8667a889a827f43d"
+}
