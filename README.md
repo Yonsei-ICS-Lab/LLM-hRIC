@@ -19,7 +19,7 @@ The repository contains the full source (OAI + FlexRIC + LLM-hRIC, under `oai/`)
 | GPU | NVIDIA GPU with ≥ 8 GB memory. Driver supporting CUDA 12.6 (R560 or newer recommended). |
 | Software | Docker Engine 24+ with the `docker compose` plugin, and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html). |
 | Network | Internet for the image build (Ubuntu, PyTorch and OAI dependencies) and on first start: Docker Hub images (OAI 5GC, MySQL, Grafana), the Gemma download, and the Grafana SQLite plugin. |
-| Model access | A Hugging Face account that accepted the license of [google/gemma-4-E2B-it](https://huggingface.co/google/gemma-4-E2B-it), and a read token (`HF_TOKEN`). |
+| Model | [google/gemma-4-E2B-it](https://huggingface.co/google/gemma-4-E2B-it) (Apache-2.0) is downloaded from Hugging Face on first start; no account or token is needed. |
 
 The stack uses the same container names and subnets as the OAI RFsim tutorial: `rfsim5g-*`, `192.168.71.128/26` and `192.168.72.128/26`. Stop any other OAI RFsim deployment on the machine first.
 
@@ -34,33 +34,42 @@ docker run --rm --gpus all ubuntu:22.04 nvidia-smi
 ```bash
 git clone https://github.com/Yonsei-ICS-Lab/LLM-hRIC.git
 cd LLM-hRIC
-
-# 1. build the image llm-hric:1.0 (once; about 1 h on 8 cores)
-./llm-hric.sh build
-
-# 2. set your Hugging Face token
-cp .env.example .env        # then edit .env: HF_TOKEN=hf_...
-
-# 3. start the 5G core and the LLM-hRIC container (--monitor adds Grafana on port 3000)
-./llm-hric.sh up --monitor
-
-# 4. download the Gemma rApp model into a Docker volume (once, ~10 GB)
-./llm-hric.sh model
-./llm-hric.sh check
-
-# 5. live closed loop with the trained weights
-./llm-hric.sh demo
-./llm-hric.sh intent 2      # switch to "prioritize slice 1:123456"
-./llm-hric.sh logs
-./llm-hric.sh stop
-
-# shut everything down (the model volume and results/ are kept)
-./llm-hric.sh down
+./llm-hric.sh quickstart
 ```
+
+`quickstart` runs every step and stops with an explanation at the first missing prerequisite:
+1. checks Docker, GPU access from Docker (NVIDIA Container Toolkit), the SCTP kernel module (loaded with `sudo modprobe sctp` if needed), and other OAI RFsim deployments that would clash;
+2. builds the image `llm-hric:1.0` if it is not there (about 1 h on 8 cores, once);
+3. starts the 5G core, the LLM-hRIC container and Grafana (`--no-monitor` to skip Grafana);
+4. downloads the Gemma rApp model into a Docker volume if it is not there (~10 GB, once);
+5. runs `check`;
+6. starts the demo: the live closed loop with the trained weights, balanced traffic and Intent 1.
+
+Run it again at any time; finished steps are skipped. Options other than `--no-monitor` are passed to `demo`. Then:
+
+```bash
+./llm-hric.sh intent 2      # switch to "prioritize slice 1:123456"
+./llm-hric.sh logs          # controller and rApp logs; Grafana: http://localhost:3000
+./llm-hric.sh eval --shipped-calibration    # reproduce the paper's evaluation (~15 min)
+./llm-hric.sh stop          # stop the demo
+./llm-hric.sh down          # stop everything (the model volume and results/ are kept)
+```
+
+The same, step by step:
+
+```bash
+./llm-hric.sh build         # build the image (once)
+./llm-hric.sh up --monitor  # start the 5G core, the LLM-hRIC container and Grafana
+./llm-hric.sh model         # download the Gemma rApp model (once)
+./llm-hric.sh check
+./llm-hric.sh demo
+```
+
+`.env` (created from `.env.example`) holds optional settings: `HF_TOKEN` (not needed; the model is public), `LLM_BACKEND`, `DEEPSEEK_API_KEY`, the image tag and the Grafana port.
 
 `./llm-hric.sh shell` opens a shell in the container. There, the same commands are available as `llm-hric <command>`.
 
-If someone gives you a prebuilt image tarball (made with `maintainer/export_bundle.sh`), load it instead of building in step 1: `./llm-hric.sh load llm-hric-image-1.0.tar.gz`.
+If someone gives you a prebuilt image tarball (made with `maintainer/export_bundle.sh`), load it first with `./llm-hric.sh load llm-hric-image-1.0.tar.gz`; `quickstart` then skips the build.
 
 ## Commands
 

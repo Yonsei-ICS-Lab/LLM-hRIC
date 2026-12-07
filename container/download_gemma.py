@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Download the Gemma rApp model into the Hugging Face cache volume (first run only).
 
-The model is gated: HF_TOKEN must belong to an account that accepted the Gemma license on
-https://huggingface.co/google/gemma-4-E2B-it. The revision is pinned to the snapshot the shipped
+google/gemma-4-E2B-it is public (Apache-2.0); no token is needed. HF_TOKEN is used if set
+(higher Hugging Face rate limits). The revision is pinned to the snapshot the shipped
 TD3 weights were trained with. The rApp loads with local_files_only=true, which resolves
 refs/main, so refs/main is pointed at the pinned revision.
 """
@@ -36,12 +36,7 @@ def main() -> int:
     if present():
         print(f"Gemma {REPO}@{REVISION[:8]} already in the cache: {repo_dir()}")
         return 0
-    token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
-    if not token:
-        print("HF_TOKEN is not set. Create a read token at https://huggingface.co/settings/tokens with an "
-              f"account that accepted the license of {REPO}, put HF_TOKEN=... into .env, and retry.",
-              file=sys.stderr)
-        return 2
+    token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN") or None
     from huggingface_hub import snapshot_download
 
     print(f"downloading {REPO}@{REVISION[:8]} (~10 GB) ...", flush=True)

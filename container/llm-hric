@@ -17,7 +17,7 @@ usage() {
   cat <<EOF
 llm-hric <command> [options]
 
-  model                     download the Gemma rApp model (first run; needs HF_TOKEN)
+  model                     download the Gemma rApp model (first run, ~10 GB)
   check                     check GPU, Gemma model, weights and 5GC containers
   demo   [--checkpoint P] [--arm A] [--duration-s S] [--no-traffic]
                             live closed loop with the trained weights (deploy mode, no learning):
@@ -51,7 +51,7 @@ require_gpu() {
 require_model() {
   [[ "${LLM_BACKEND:-gemma}" == "gemma" ]] || return 0
   $PY /opt/llm-hric/download_gemma.py --check || $PY /opt/llm-hric/download_gemma.py \
-    || die "Gemma model is missing; set HF_TOKEN in .env and run: ./llm-hric.sh model"
+    || die "Gemma model is missing and the download failed; check the Internet connection and run: ./llm-hric.sh model"
 }
 
 require_core() {
